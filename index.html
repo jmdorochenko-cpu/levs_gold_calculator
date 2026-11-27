@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Metal Calculator</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Metal Calc">
+<meta name="theme-color" content="#000000">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  :root {
+    --bg: #f2f2f7; --card: #ffffff; --text: #111111; --muted: #6e6e73;
+    --line: #d1d1d6; --accent: #b8860b; --accentText: #ffffff; --warn: #c0392b; --good: #1e7e34;
+  }
+  body.silver { --accent: #6b7a8f; --accentText: #ffffff; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --text: #f2f2f7; --muted: #98989d;
+      --line: #38383a; --accent: #d4a72c; --accentText: #000000; --warn: #ff6b5b; --good: #4cd964;
+    }
+    body.silver { --accent: #c3cad5; --accentText: #000000; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px 16px 40px; background: var(--bg); color: var(--text);
+    font: 17px -apple-system, system-ui, sans-serif;
+  }
+  h1 { font-size: 22px; margin: 4px 0 4px; }
+  .ratesNote { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .metalToggle { display: flex; gap: 0; margin-bottom: 14px; border: 2px solid var(--accent); border-radius: 12px; overflow: hidden; }
+  .metalToggle button {
+    flex: 1; padding: 14px 6px; font-size: 19px; font-weight: 700; border: none;
+    background: var(--card); color: var(--text);
+  }
+  .metalToggle button.on { background: var(--accent); color: var(--accentText); }
+  .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font-family: inherit; }
+  button.opt {
+    flex: 1 1 0; min-width: 60px; padding: 12px 6px; font-size: 17px; font-weight: 600;
+    border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text);
+  }
+  button.opt.on { background: var(--accent); border-color: var(--accent); color: var(--accentText); }
+  .grades.gold button.opt { flex: 1 1 calc(33% - 8px); }
+  .grades.silver button.opt { flex: 1 1 calc(33% - 8px); font-size: 15px; }
+  input {
+    width: 100%; font-size: 28px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: transparent; color: var(--text);
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .warn { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td.v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 10px; }
+  .big td { font-size: 20px; font-weight: 700; }
+  .rec td { color: var(--good); }
+  .sub { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .empty { color: var(--muted); text-align: center; padding: 10px 0; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  button.primary, button.secondary {
+    flex: 1; padding: 14px; font-size: 17px; font-weight: 600; border-radius: 12px;
+  }
+  button.primary { border: none; background: var(--accent); color: var(--accentText); }
+  button.primary:disabled { opacity: .35; }
+  button.secondary { border: 1px solid var(--line); background: transparent; color: var(--text); }
+  button.secondary.danger { border-color: var(--warn); color: var(--warn); }
+  .item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: none; }
+  .item .info { flex: 1; }
+  .item .title { font-weight: 600; }
+  .item .nums { font-size: 14px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  button.remove {
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+    border-radius: 8px; padding: 6px 10px; font-size: 14px;
+  }
+  .group { margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--line); }
+</style>
+</head>
+<body>
+<h1 id="title">Gold Calculator</h1>
+<div class="ratesNote" id="ratesNote"></div>
+
+<div class="metalToggle" id="metalToggle">
+  <button data-metal="gold">Gold</button>
+  <button data-metal="silver">Silver</button>
+</div>
+
+<div class="card">
+  <div class="label" id="spotLabel">Spot price (USD per troy oz)</div>
+  <input id="spot" type="text" inputmode="decimal" autocomplete="off">
+  <div id="spotHint" class="hint"></div>
+</div>
+
+<div class="card">
+  <div class="label">Weight (grams)</div>
+  <input id="weight" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 12.5">
+  <div id="weightHint" class="hint"></div>
+</div>
+
+<div class="card">
+  <div class="label" id="gradeLabel">Karat</div>
+  <div class="row grades" id="grades"></div>
+</div>
+
+<div class="card">
+  <div class="label">Transaction</div>
+  <div class="row" id="types"></div>
+</div>
+
+<div class="card">
+  <div id="results"></div>
+  <div class="actions">
+    <button class="primary" id="add" disabled>Add to ticket</button>
+    <button class="secondary" id="clear">Clear item</button>
+  </div>
+</div>
+
+<div class="card">
+  <div id="ticket"></div>
+</div>
+
+<script>
+function startUI(C) {
+const TYPES = ["pawn", "buy", "sell"];
+const TYPE_NAME = { pawn: "Pawn", buy: "Buy", sell: "Sell" };
+const METAL_KEYS = ["gold", "silver"];
+
+const state = {
+  metal: "gold",
+  grade: null,
+  type: null,
+  spot: {},          // per metal: { text, edited }
+  ticket: [],
+  confirmNew: false
+};
+METAL_KEYS.forEach(function (m) {
+  const live = C.live[m];
+  state.spot[m] = { text: live ? live.price.toFixed(2) : "", edited: false };
+});
+
+// ----- helpers -----
+function parseNum(text) {
+  if (text == null) return NaN;
+  let s = String(text).trim();
+  // Single comma not followed by exactly 3 digits is a decimal point ("12,5")
+  if (s.indexOf(".") === -1 && /^[^,]*,(\d{1,2}|\d{4,})$/.test(s)) s = s.replace(",", ".");
+  const cleaned = s.replace(/[^0-9.]/g, "");
+  if (cleaned === "" || (cleaned.match(/\./g) || []).length > 1) return NaN;
+  return parseFloat(cleaned);
+}
+
+function money(n) {
+  const parts = Math.abs(n).toFixed(2).split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (n < 0 ? "-$" : "$") + parts.join(".");
+}
+
+function cents(n) { return Math.round(n * 100) / 100; }
+
+function fmtDate(value) {
+  try {
+    if (value == null) return "";
+    const d = typeof value === "number" ? new Date(value < 1e12 ? value * 1000 : value) : new Date(value);
+    if (isNaN(d.getTime())) return "";
+    let h = d.getHours(); const ampm = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear() + " " + h + ":" + mm + " " + ampm;
+  } catch (e) { return ""; }
+}
+
+function pct(n) { return (Math.round(n * 100) / 100) + "%"; }
+
+function gradeOf(metal, key) {
+  return C.metals[metal].grades.find(function (g) { return g.key === key; });
+}
+
+function findRule(metal, type, grade) {
+  return C.rules.find(function (r) { return r.metal === metal && r.type === type && r.grades.indexOf(grade) !== -1; }) ||
+         C.rules.find(function (r) { return r.metal === metal && r.type === type && r.grades.indexOf("*") !== -1; });
+}
+
+function spotOf(metal) {
+  const m = C.metals[metal];
+  const v = parseNum(state.spot[metal].text);
+  return { value: v, ok: isFinite(v) && v >= m.spotMin && v <= m.spotMax };
+}
+
+function ruleText(rule, which) {
+  const v = which === "limit" ? rule.limit : rule.rec;
+  if (rule.basis === "perGram") return "spot + " + money(v) + "/g";
+  if (rule.basis === "perOz") return "spot + " + money(v) + "/oz";
+  if (rule.type === "sell") return pct(v - 100) + " over scrap";
+  return pct(v) + " of scrap";
+}
+function limitWord(type) { return type === "sell" ? "Min" : "Max"; }
+function limitLabel(rule) { return limitWord(rule.type) + " " + TYPE_NAME[rule.type] + " (" + ruleText(rule, "limit") + ")"; }
+function recLabel(rule) { return "Recommended " + TYPE_NAME[rule.type] + " (" + ruleText(rule, "rec") + ")"; }
+
+// Prices for one item. spotOz must be valid.
+function price(metal, gradeKey, grams, type, spotOz) {
+  const g = gradeOf(metal, gradeKey);
+  const rule = findRule(metal, type, gradeKey);
+  const spotPerGram = spotOz / C.gramsPerOunce;
+  const scrapPerGram = spotPerGram * g.purity;
+  let limitPG, recPG;
+  if (rule.basis === "perGram") {
+    limitPG = spotPerGram + rule.limit;
+    recPG = spotPerGram + rule.rec;
+  } else if (rule.basis === "perOz") {
+    limitPG = (spotOz + rule.limit) / C.gramsPerOunce;
+    recPG = (spotOz + rule.rec) / C.gramsPerOunce;
+  } else {
+    limitPG = scrapPerGram * rule.limit / 100;
+    recPG = scrapPerGram * rule.rec / 100;
+  }
+  return {
+    rule: rule, purity: g.purity, label: g.label,
+    scrapPerGram: scrapPerGram, recPerGram: recPG, limitPerGram: limitPG,
+    scrap: scrapPerGram * grams, rec: recPG * grams, limit: limitPG * grams
+  };
+}
+
+// ----- rates source line -----
+(function () {
+  const el = document.getElementById("ratesNote");
+  let t;
+  if (C.ratesSource === "central") t = "Rates: central sheet, loaded " + fmtDate(C.ratesSavedAt);
+  else if (C.ratesSource === "saved") t = "Rates: saved copy from " + fmtDate(C.ratesSavedAt);
+  else t = C.centralConfigured ? "Rates: built in defaults" : "Rates: built in (no central sheet set up)";
+  el.textContent = t;
+  if (C.ratesNote) {
+    const w = document.createElement("div");
+    w.className = "warn";
+    w.textContent = C.ratesNote;
+    el.appendChild(w);
+  }
+})();
+
+// ----- inputs -----
+const spotEl = document.getElementById("spot");
+const weightEl = document.getElementById("weight");
+const addBtn = document.getElementById("add");
+
+function makeButtons(containerId, items, key) {
+  const box = document.getElementById(containerId);
+  box.innerHTML = "";
+  items.forEach(function (it) {
+    const b = document.createElement("button");
+    b.className = "opt" + (state[key] === it.value ? " on" : "");
+    b.textContent = it.label;
+    b.addEventListener("click", function () {
+      state[key] = it.value;
+      Array.from(box.children).forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      update();
+    });
+    box.appendChild(b);
+  });
+}
+function clearButtons(containerId) {
+  Array.from(document.getElementById(containerId).children).forEach(function (x) { x.classList.remove("on"); });
+}
+
+function renderGrades() {
+  const m = C.metals[state.metal];
+  const box = document.getElementById("grades");
+  box.className = "row grades " + state.metal;
+  document.getElementById("gradeLabel").textContent = m.gradeLabel;
+  makeButtons("grades", m.grades.map(function (g) { return { label: g.label, value: g.key }; }), "grade");
+}
+
+function setMetal(metal) {
+  state.metal = metal;
+  state.grade = null; // karats and purities are different lists
+  document.body.className = metal;
+  document.getElementById("title").textContent = C.metals[metal].name + " Calculator";
+  document.getElementById("spotLabel").textContent = C.metals[metal].name + " spot price (USD per troy oz)";
+  Array.from(document.querySelectorAll("#metalToggle button")).forEach(function (b) {
+    b.classList.toggle("on", b.getAttribute("data-metal") === metal);
+  });
+  spotEl.value = state.spot[metal].text;
+  spotEl.placeholder = C.live[metal] ? "" : "Enter " + C.metals[metal].name.toLowerCase() + " spot price";
+  renderGrades();
+  update();
+}
+
+Array.from(document.querySelectorAll("#metalToggle button")).forEach(function (b) {
+  b.addEventListener("click", function () { setMetal(b.getAttribute("data-metal")); });
+});
+
+makeButtons("types", TYPES.map(function (t) { return { label: TYPE_NAME[t], value: t }; }), "type");
+
+spotEl.addEventListener("input", function () {
+  state.spot[state.metal].text = spotEl.value;
+  state.spot[state.metal].edited = true;
+  update();
+});
+weightEl.addEventListener("input", update);
+
+function resetItem() {
+  weightEl.value = "";
+  state.grade = null;
+  state.type = null;
+  clearButtons("grades");
+  clearButtons("types");
+}
+
+document.getElementById("clear").addEventListener("click", function () {
+  resetItem();
+  update();
+  weightEl.focus();
+});
+
+addBtn.addEventListener("click", function () {
+  const grams = parseNum(weightEl.value);
+  if (!(isFinite(grams) && grams > 0) || !state.grade || !state.type) return;
+  state.ticket.push({ metal: state.metal, grade: state.grade, grams: grams, type: state.type });
+  state.confirmNew = false;
+  resetItem();
+  update();
+  weightEl.focus();
+});
+
+// ----- render -----
+function update() {
+  const metal = state.metal;
+  const m = C.metals[metal];
+  const spotHint = document.getElementById("spotHint");
+  const weightHint = document.getElementById("weightHint");
+  const results = document.getElementById("results");
+
+  const sp = spotOf(metal);
+  if (!C.live[metal] && !state.spot[metal].edited) {
+    spotHint.innerHTML = '<span class="warn">Live ' + m.name.toLowerCase() + ' price unavailable. Enter today\'s spot price.</span>';
+  } else if (!sp.ok) {
+    spotHint.innerHTML = '<span class="warn">Must be between ' + money(m.spotMin) + ' and ' + money(m.spotMax) + '.</span>';
+  } else if (state.spot[metal].edited || !C.live[metal]) {
+    spotHint.textContent = "Manual price";
+  } else {
+    const u = fmtDate(C.live[metal].updated);
+    spotHint.textContent = "Live price" + (u ? " as of " + u : "");
+  }
+
+  const grams = parseNum(weightEl.value);
+  const weightOk = isFinite(grams) && grams > 0;
+  weightHint.innerHTML = (weightEl.value.trim() !== "" && !weightOk)
+    ? '<span class="warn">Enter a weight greater than 0.</span>' : "";
+
+  const missing = [];
+  if (!sp.ok) missing.push(m.name.toLowerCase() + " spot price");
+  if (!weightOk) missing.push("weight");
+  if (!state.grade) missing.push(m.gradeLabel.toLowerCase());
+  if (!state.type) missing.push("transaction");
+
+  if (missing.length) {
+    results.innerHTML = '<div class="empty">Still needed: ' + missing.join(", ") + '</div>';
+    addBtn.disabled = true;
+  } else {
+    const p = price(metal, state.grade, grams, state.type, sp.value);
+    results.innerHTML =
+      '<div class="label">' + m.name.toUpperCase() + ' &middot; ' + TYPE_NAME[state.type].toUpperCase() + ' &middot; ' + p.label + ' (' + (p.purity * 100).toFixed(1) + '% pure) &middot; ' + grams.toFixed(2) + ' g</div>' +
+      '<table>' +
+        '<tr><td>Scrap value<br><span class="sub">' + money(p.scrapPerGram) + ' / g</span></td><td class="v">' + money(p.scrap) + '</td></tr>' +
+        '<tr class="big rec"><td>' + recLabel(p.rule) + '<br><span class="sub">' + money(p.recPerGram) + ' / g</span></td><td class="v">' + money(p.rec) + '</td></tr>' +
+        '<tr class="big"><td>' + limitLabel(p.rule) + '<br><span class="sub">' + money(p.limitPerGram) + ' / g</span></td><td class="v">' + money(p.limit) + '</td></tr>' +
+      '</table>';
+    addBtn.disabled = false;
+  }
+
+  renderTicket();
+}
+
+function renderTicket() {
+  const box = document.getElementById("ticket");
+  const items = state.ticket;
+  if (!items.length) {
+    box.innerHTML = '<div class="label">Ticket</div><div class="empty">No items yet. Tap "Add to ticket" to start a running total. Gold and silver can go on the same ticket.</div>';
+    return;
+  }
+
+  let html = '<div class="label">Ticket (' + items.length + (items.length === 1 ? ' item' : ' items') + ')</div>';
+
+  items.forEach(function (it, i) {
+    const sp = spotOf(it.metal);
+    const g = gradeOf(it.metal, it.grade);
+    let nums;
+    if (sp.ok) {
+      const p = price(it.metal, it.grade, it.grams, it.type, sp.value);
+      nums = 'Rec ' + money(p.rec) + ' &middot; ' + limitWord(it.type) + ' ' + money(p.limit);
+    } else {
+      nums = '<span class="warn">Needs a valid ' + C.metals[it.metal].name.toLowerCase() + ' spot price</span>';
+    }
+    html +=
+      '<div class="item"><div class="info">' +
+        '<div class="title">' + (i + 1) + '. ' + C.metals[it.metal].name + ' ' + g.label + ' &middot; ' + it.grams.toFixed(2) + ' g &middot; ' + TYPE_NAME[it.type] + '</div>' +
+        '<div class="nums">' + nums + '</div>' +
+      '</div><button class="remove" data-i="' + i + '">Remove</button></div>';
+  });
+
+  // Totals per transaction type (Pawn, Buy and Sell are never added together)
+  TYPES.forEach(function (t) {
+    const group = items.filter(function (it) { return it.type === t; });
+    if (!group.length) return;
+    const grams = {};
+    let scrap = 0, rec = 0, limit = 0, blocked = null;
+    group.forEach(function (it) {
+      grams[it.metal] = (grams[it.metal] || 0) + it.grams;
+      const sp = spotOf(it.metal);
+      if (!sp.ok) { blocked = C.metals[it.metal].name.toLowerCase(); return; }
+      const p = price(it.metal, it.grade, it.grams, it.type, sp.value);
+      // Add the cent rounded line amounts so totals always match the lines above
+      scrap += cents(p.scrap); rec += cents(p.rec); limit += cents(p.limit);
+    });
+    const weights = METAL_KEYS.filter(function (m) { return grams[m]; })
+      .map(function (m) { return grams[m].toFixed(2) + ' g ' + C.metals[m].name.toLowerCase(); }).join(', ');
+    html += '<div class="group"><div class="label">' + TYPE_NAME[t] + ' total &middot; ' + group.length + (group.length === 1 ? ' item' : ' items') + ' &middot; ' + weights + '</div>';
+    if (blocked) {
+      html += '<div class="warn">Total unavailable: enter a valid ' + blocked + ' spot price.</div></div>';
+    } else {
+      html +=
+        '<table>' +
+          '<tr><td>Scrap value</td><td class="v">' + money(scrap) + '</td></tr>' +
+          '<tr class="big rec"><td>Recommended ' + TYPE_NAME[t] + '</td><td class="v">' + money(rec) + '</td></tr>' +
+          '<tr class="big"><td>' + limitWord(t) + ' ' + TYPE_NAME[t] + '</td><td class="v">' + money(limit) + '</td></tr>' +
+        '</table></div>';
+    }
+  });
+
+  html += '<div class="actions"><button class="secondary' + (state.confirmNew ? ' danger' : '') + '" id="newCustomer">' +
+    (state.confirmNew ? 'Tap again to clear the whole ticket' : 'New customer (clear ticket)') + '</button></div>';
+
+  box.innerHTML = html;
+
+  Array.from(box.querySelectorAll("button.remove")).forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.ticket.splice(Number(b.getAttribute("data-i")), 1);
+      state.confirmNew = false;
+      update();
+    });
+  });
+  document.getElementById("newCustomer").addEventListener("click", function () {
+    if (!state.confirmNew) {
+      state.confirmNew = true;
+      update();
+      // Cancel the pending confirm after 4 seconds
+      setTimeout(function () { if (state.confirmNew) { state.confirmNew = false; update(); } }, 4000);
+      return;
+    }
+    state.ticket = [];
+    state.confirmNew = false;
+    resetItem();
+    update();
+    weightEl.focus();
+  });
+}
+
+setMetal("gold");
+}
+</script>
+<script>
+// ===== DATA LOADING (web version) =====
+// Same rates and rules as the Scriptable version; fetches run in the browser.
+const RATES_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTkpZW063S__CVwsGq3POszK6g7fRqhjCTjVriBeMHuBD2DMWCjBuVQ6xW8av8NPinIzPrOa1NM2xxO/pub?gid=0&single=true&output=csv";
+
+// Built in rates: used only if the central sheet AND the saved copy are unavailable.
+// grades: "*" means every karat/purity of that metal; a specific grade overrides "*".
+// basis:  "pct"     = percent of scrap (melt) value. Pawn/Buy limit is the MAX; Sell limit is the MIN.
+//         "perGram" = dollars per gram over the spot price of pure metal (Sell only)
+//         "perOz"   = dollars per troy ounce over the spot price (Sell only)
+const DEFAULT_RULES = [
+  { metal: "gold",   type: "pawn", grades: ["*"],            limit: 60,  rec: 45,  basis: "pct" },
+  { metal: "gold",   type: "buy",  grades: ["*"],            limit: 70,  rec: 45,  basis: "pct" }, // CHECK: rec matches pawn rec
+  { metal: "gold",   type: "sell", grades: ["*"],            limit: 115, rec: 120, basis: "pct" },
+  { metal: "silver", type: "pawn", grades: ["*"],            limit: 40,  rec: 30,  basis: "pct" },
+  { metal: "silver", type: "buy",  grades: ["*"],            limit: 40,  rec: 35,  basis: "pct" },
+  { metal: "silver", type: "buy",  grades: [".999"],         limit: 50,  rec: 35,  basis: "pct" },
+  { metal: "silver", type: "sell", grades: [".900", ".925"], limit: 2,   rec: 3,   basis: "perGram" },
+  { metal: "silver", type: "sell", grades: [".999"],         limit: 5,   rec: 7,   basis: "perOz" }
+];
+
+// ===== METALS =====
+const METALS = {
+  gold: {
+    name: "Gold", symbol: "XAU", gradeLabel: "Karat",
+    spotMin: 500, spotMax: 20000, // sanity bounds per troy oz (USD)
+    grades: [
+      { key: "10k", label: "10k", purity: 0.417 },
+      { key: "14k", label: "14k", purity: 0.585 },
+      { key: "18k", label: "18k", purity: 0.75 },
+      { key: "21k", label: "21k", purity: 0.875 },
+      { key: "22k", label: "22k", purity: 0.917 },
+      { key: "24k", label: "24k", purity: 1.0 }
+    ]
+  },
+  silver: {
+    name: "Silver", symbol: "XAG", gradeLabel: "Purity",
+    spotMin: 5, spotMax: 1000, // sanity bounds per troy oz (USD)
+    grades: [
+      { key: ".900", label: ".900 coin", purity: 0.9 },
+      { key: ".925", label: ".925 sterling", purity: 0.925 },
+      { key: ".999", label: ".999 fine", purity: 0.999 }
+    ]
+  }
+};
+
+const GRAMS_PER_OUNCE = 31.1035;
+const TYPES = ["pawn", "buy", "sell"];
+const RATES_CACHE_FILE = "metal_calculator_rates_v5.json";
+
+
+function findRule(rules, metal, type, grade) {
+  return rules.find(r => r.metal === metal && r.type === type && r.grades.includes(grade)) ||
+         rules.find(r => r.metal === metal && r.type === type && r.grades.includes("*")) ||
+         null;
+}
+
+// Checks that rules make sense and cover every metal, transaction and grade.
+// Returns an error message, or "" if valid.
+function rulesProblem(rules) {
+  if (!Array.isArray(rules) || !rules.length) return "no rate rows found";
+  for (const r of rules) {
+    const where = `${r.metal} ${r.type} ${r.grades.map(g => g === "*" ? "All" : g).join("/")}`;
+    if (!isFinite(r.limit) || !isFinite(r.rec)) return `${where}: values are not numbers`;
+    if (r.type !== "sell" && r.basis !== "pct") return `${where}: Pawn and Buy must use % of scrap`;
+    if (r.basis === "pct" && r.type !== "sell") {
+      if (r.limit <= 0 || r.limit > 100) return `${where}: max must be between 0 and 100`;
+      if (r.rec <= 0 || r.rec > r.limit) return `${where}: recommended must be above 0 and not above the max`;
+    } else if (r.basis === "pct") {
+      if (r.limit < 100 || r.limit > 1000) return `${where}: min must be between 100 and 1000`;
+      if (r.rec < r.limit || r.rec > 1000) return `${where}: recommended must not be below the min`;
+    } else {
+      if (r.limit < 0 || r.limit > 1000) return `${where}: min premium must be between 0 and 1000`;
+      if (r.rec < r.limit || r.rec > 1000) return `${where}: recommended premium must not be below the min`;
+    }
+  }
+  // Duplicate specific grades for the same metal and transaction
+  const seen = {};
+  for (const r of rules) {
+    for (const g of r.grades) {
+      const k = `${r.metal}|${r.type}|${g}`;
+      if (seen[k]) return `${r.metal} ${r.type} ${g === "*" ? "All" : g}: listed more than once`;
+      seen[k] = true;
+    }
+  }
+  // Every metal, transaction and grade must have a rate
+  for (const mk of Object.keys(METALS)) {
+    for (const t of TYPES) {
+      for (const g of METALS[mk].grades) {
+        if (!findRule(rules, mk, t, g.key)) return `no ${METALS[mk].name} ${t} rate for ${g.label}`;
+      }
+    }
+  }
+  return "";
+}
+
+function splitCSVLine(line) {
+  const out = [];
+  let cur = "", q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { out.push(cur); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out.map(s => s.trim());
+}
+
+function normGrade(metal, text) {
+  const s = String(text).trim().toLowerCase();
+  if (s === "" || s === "all" || s === "*") return "*";
+  if (metal === "gold") {
+    const m = s.match(/^(\d{1,2})\s*k(t|arat)?$/);
+    return m ? m[1] + "k" : null;
+  }
+  let n = parseFloat(s.replace(/[^0-9.]/g, ""));
+  if (!isFinite(n)) return null;
+  if (n > 1) n = n / 1000; // "925" means .925
+  return "." + String(Math.round(n * 1000)).padStart(3, "0");
+}
+
+function parseBasis(text) {
+  const s = String(text || "").toLowerCase();
+  if (/oz|ounce/.test(s)) return "perOz";
+  if (/gram|\/\s*g\b|per g\b/.test(s)) return "perGram";
+  if (s === "" || s.includes("%") || s.includes("percent")) return "pct";
+  return null;
+}
+
+// Sheet columns: Metal | Transaction | Purity | Max or Min | Recommended | Basis
+function parseRulesCSV(text) {
+  const rules = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const c = splitCSVLine(line);
+    const metal = (c[0] || "").toLowerCase();
+    const type = (c[1] || "").toLowerCase();
+    if (!METALS[metal] || !TYPES.includes(type)) continue; // skips the header and blank rows
+    const grades = String(c[2] || "All").split(/[\/;|]/).map(g => normGrade(metal, g));
+    if (grades.some(g => g === null)) throw new Error(`${metal} ${type}: purity "${c[2]}" not recognized`);
+    const basis = parseBasis(c[5]);
+    if (!basis) throw new Error(`${metal} ${type}: basis "${c[5]}" not recognized`);
+    const num = v => parseFloat(String(v || "").replace(/[$%,\s]/g, ""));
+    rules.push({ metal, type, grades, limit: num(c[3]), rec: num(c[4]), basis });
+  }
+  return rules;
+}
+
+
+const RATES_CACHE_KEY = "metal_calculator_rates_v5";
+
+async function fetchWithTimeout(url, ms) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
+  try {
+    const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchSpot(metalKey) {
+  const m = METALS[metalKey];
+  try {
+    const res = await fetchWithTimeout("https://api.gold-api.com/price/" + m.symbol + "/USD", 10000);
+    const data = await res.json();
+    const p = Number(data && data.price);
+    if (isFinite(p) && p >= m.spotMin && p <= m.spotMax) {
+      return { price: p, updated: (data && data.updatedAt) || null };
+    }
+  } catch (e) {
+    // fall through: the screen will ask for a manual price
+  }
+  return null;
+}
+
+function readCache() {
+  try { const t = localStorage.getItem(RATES_CACHE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; }
+}
+function writeCache(v) {
+  try { localStorage.setItem(RATES_CACHE_KEY, JSON.stringify(v)); } catch (e) {}
+}
+
+async function loadRates() {
+  let centralError = "";
+  if (RATES_URL) {
+    try {
+      const text = await (await fetchWithTimeout(RATES_URL, 8000)).text();
+      let rules, problem;
+      try {
+        rules = parseRulesCSV(text);
+        problem = rulesProblem(rules);
+      } catch (e) {
+        problem = e.message;
+      }
+      if (!problem) {
+        const savedAt = Date.now();
+        writeCache({ rules: rules, savedAt: savedAt });
+        return { rules: rules, source: "central", savedAt: savedAt, note: "" };
+      }
+      centralError = "Central sheet rejected: " + problem;
+    } catch (e) {
+      centralError = "Central sheet unreachable";
+    }
+  }
+  const c = readCache();
+  if (c && !rulesProblem(c.rules)) {
+    return { rules: c.rules, source: "saved", savedAt: c.savedAt, note: centralError };
+  }
+  return { rules: DEFAULT_RULES, source: "builtin", savedAt: null, note: RATES_URL ? centralError : "" };
+}
+
+(async function () {
+  const note = document.getElementById("ratesNote");
+  note.textContent = "Loading prices and rates...";
+  try {
+    const results = await Promise.all([fetchSpot("gold"), fetchSpot("silver"), loadRates()]);
+    const ratesInfo = results[2];
+    startUI({
+      metals: METALS,
+      rules: ratesInfo.rules,
+      ratesSource: ratesInfo.source,
+      ratesSavedAt: ratesInfo.savedAt,
+      ratesNote: ratesInfo.note,
+      centralConfigured: !!RATES_URL,
+      gramsPerOunce: GRAMS_PER_OUNCE,
+      live: { gold: results[0], silver: results[1] }
+    });
+  } catch (e) {
+    note.innerHTML = '<span class="warn">Calculator error: ' + String(e && e.message ? e.message : e) + '. Reload the page.</span>';
+  }
+})();
+</script>
+</body>
+</html>
