@@ -1,0 +1,9 @@
+Metal,Transaction,Purity,Max or Min,Recommended,Basis,Notes
+Gold,Pawn,All,60,45,% of scrap,Max is the most to lend
+Gold,Buy,All,70,45,% of scrap,Max is the most to pay
+Gold,Sell,All,115,120,% of scrap,Total percent of scrap: 115 means 15% over scrap
+Silver,Pawn,All,40,30,% of scrap,Max is the most to lend
+Silver,Buy,All,40,35,% of scrap,Applies to .900 and .925
+Silver,Buy,.999,50,35,% of scrap,.999 is treated as bullion
+Silver,Sell,.900/.925,2,3,$ per gram over spot,Spot price of pure silver per gram plus this amount
+Silver,Sell,.999,5,7,$ per oz over spot,Spot price per troy ounce plus this amount

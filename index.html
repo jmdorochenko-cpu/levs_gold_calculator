@@ -269,9 +269,9 @@ function price(metal, gradeKey, grams, type, spotOz) {
 (function () {
   const el = document.getElementById("ratesNote");
   let t;
-  if (C.ratesSource === "central") t = "Rates: central sheet, loaded " + fmtDate(C.ratesSavedAt);
+  if (C.ratesSource === "central") t = "Rates: rates file, loaded " + fmtDate(C.ratesSavedAt);
   else if (C.ratesSource === "saved") t = "Rates: saved copy from " + fmtDate(C.ratesSavedAt);
-  else t = C.centralConfigured ? "Rates: built in defaults" : "Rates: built in (no central sheet set up)";
+  else t = C.centralConfigured ? "Rates: built in defaults" : "Rates: built in (no rates file set up)";
   el.textContent = t;
   if (C.ratesNote) {
     const w = document.createElement("div");
@@ -513,9 +513,9 @@ setMetal("gold");
 <script>
 // ===== DATA LOADING (web version) =====
 // Same rates and rules as the Scriptable version; fetches run in the browser.
-const RATES_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTkpZW063S__CVwsGq3POszK6g7fRqhjCTjVriBeMHuBD2DMWCjBuVQ6xW8av8NPinIzPrOa1NM2xxO/pub?gid=0&single=true&output=csv";
+const RATES_URL = "rates.csv";
 
-// Built in rates: used only if the central sheet AND the saved copy are unavailable.
+// Built in rates: used only if rates.csv AND the saved copy are unavailable.
 // grades: "*" means every karat/purity of that metal; a specific grade overrides "*".
 // basis:  "pct"     = percent of scrap (melt) value. Pawn/Buy limit is the MAX; Sell limit is the MIN.
 //         "perGram" = dollars per gram over the spot price of pure metal (Sell only)
@@ -644,7 +644,7 @@ function parseBasis(text) {
   return null;
 }
 
-// Sheet columns: Metal | Transaction | Purity | Max or Min | Recommended | Basis
+// rates.csv columns: Metal | Transaction | Purity | Max or Min | Recommended | Basis | Notes (ignored)
 function parseRulesCSV(text) {
   const rules = [];
   for (const line of String(text).split(/\r?\n/)) {
@@ -704,7 +704,7 @@ async function loadRates() {
   let centralError = "";
   if (RATES_URL) {
     try {
-      const text = await (await fetchWithTimeout(RATES_URL, 8000)).text();
+      const text = await (await fetchWithTimeout(RATES_URL + (RATES_URL.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now(), 8000)).text();
       let rules, problem;
       try {
         rules = parseRulesCSV(text);
@@ -717,9 +717,9 @@ async function loadRates() {
         writeCache({ rules: rules, savedAt: savedAt });
         return { rules: rules, source: "central", savedAt: savedAt, note: "" };
       }
-      centralError = "Central sheet rejected: " + problem;
+      centralError = "Rates file rejected: " + problem;
     } catch (e) {
-      centralError = "Central sheet unreachable";
+      centralError = "Rates file unreachable";
     }
   }
   const c = readCache();
