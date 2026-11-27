@@ -139,7 +139,7 @@ const state = {
 };
 METAL_KEYS.forEach(function (m) {
   const live = C.live[m];
-  state.spot[m] = { text: live ? live.price.toFixed(2) : "", edited: false };
+  state.spot[m] = { text: live ? live.price.toFixed(2) : "", edited: false, refreshFailed: false, touched: false };
 });
 
 // ----- helpers -----
@@ -187,6 +187,47 @@ function spotOf(metal) {
   const m = C.metals[metal];
   const v = parseNum(state.spot[metal].text);
   return { value: v, ok: isFinite(v) && v >= m.spotMin && v <= m.spotMax };
+}
+
+// ----- live price refresh (runs when a ticket is cleared) -----
+async function fetchLive(metal) {
+  const m = C.metals[metal];
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 10000);
+  try {
+    const res = await fetch("https://api.gold-api.com/price/" + m.symbol + "/USD", { signal: ctrl ? ctrl.signal : undefined, cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const p = Number(data && data.price);
+    if (isFinite(p) && p >= m.spotMin && p <= m.spotMax) return { price: p, updated: (data && data.updatedAt) || null };
+  } catch (e) {
+    // keep the previous price
+  } finally {
+    clearTimeout(timer);
+  }
+  return null;
+}
+
+async function refreshSpots() {
+  state.refreshing = true;
+  METAL_KEYS.forEach(function (m) { state.spot[m].touched = false; });
+  update();
+  const results = await Promise.all(METAL_KEYS.map(fetchLive));
+  METAL_KEYS.forEach(function (m, i) {
+    const s = state.spot[m];
+    if (s.touched) return; // the clerk typed a price while the refresh was running; keep it
+    if (results[i]) {
+      C.live[m] = results[i];
+      s.text = results[i].price.toFixed(2);
+      s.edited = false;
+      s.refreshFailed = false;
+    } else {
+      s.refreshFailed = true;
+    }
+  });
+  state.refreshing = false;
+  spotEl.value = state.spot[state.metal].text;
+  update();
 }
 
 function ruleText(rule, which) {
@@ -297,6 +338,8 @@ makeButtons("types", TYPES.map(function (t) { return { label: TYPE_NAME[t], valu
 spotEl.addEventListener("input", function () {
   state.spot[state.metal].text = spotEl.value;
   state.spot[state.metal].edited = true;
+  state.spot[state.metal].touched = true;
+  state.spot[state.metal].refreshFailed = false;
   update();
 });
 weightEl.addEventListener("input", update);
@@ -334,7 +377,11 @@ function update() {
   const results = document.getElementById("results");
 
   const sp = spotOf(metal);
-  if (!C.live[metal] && !state.spot[metal].edited) {
+  if (state.refreshing) {
+    spotHint.textContent = "Getting the latest live price...";
+  } else if (state.spot[metal].refreshFailed && sp.ok) {
+    spotHint.innerHTML = '<span class="warn">Couldn\'t get a new live price. This is the previous price; check it before quoting.</span>';
+  } else if (!C.live[metal] && !state.spot[metal].edited) {
     spotHint.innerHTML = '<span class="warn">Live ' + m.name.toLowerCase() + ' price unavailable. Enter today\'s spot price.</span>';
   } else if (!sp.ok) {
     spotHint.innerHTML = '<span class="warn">Must be between ' + money(m.spotMin) + ' and ' + money(m.spotMax) + '.</span>';
@@ -455,6 +502,8 @@ function renderTicket() {
     resetItem();
     update();
     weightEl.focus();
+    // New customer: get fresh live prices for gold and silver
+    refreshSpots();
   });
 }
 
