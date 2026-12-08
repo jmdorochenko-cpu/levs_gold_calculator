@@ -4,6 +4,7 @@ Gold and silver pricing calculator for store staff.
 
 - `index.html` is the calculator page.
 - `rates.csv` holds the Pawn, Buy and Sell rates. Every phone reads it each time the calculator opens or loads.
+- Sales tax rates for out the door Sell prices are the `Tax` rows at the bottom of `rates.csv`.
 
 ## Editing rates.csv
 
@@ -30,3 +31,13 @@ Rules the calculator checks:
 - Never type a comma in the first six columns: commas separate the columns. Type `1000`, not `1,000`. Commas in Notes are harmless.
 
 If any row breaks a rule, phones ignore the whole file, keep their last good rates, and show a red warning naming the problem row. Every change is saved in the file's History, so a bad edit can be found and undone.
+
+## Sales tax rows (bottom of rates.csv)
+
+Each row: `Tax,City,State,Rate %,,,Notes`. For example: `Tax,Columbus,OH,8,,,Franklin County`.
+
+- **City** is what clerks see in the Out the door dropdown after tapping Sell.
+- **State** is `OH` or `IN`. **Rate %** is the full combined rate, such as `7.25`. Copy it from what Pawn System charges.
+- Rates must be above 0 and at most 10. A bad Tax row is rejected like any other bad row: phones keep their last good rates and show a red warning.
+- To add a city, add a row. To retire one, delete its row.
+

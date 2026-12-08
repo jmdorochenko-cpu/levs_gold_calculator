@@ -78,6 +78,15 @@
     border-radius: 8px; padding: 6px 10px; font-size: 14px;
   }
   .group { margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--line); }
+  #taxBlock { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  select#city {
+    width: 100%; font-size: 17px; padding: 12px; border-radius: 10px; font-family: inherit;
+    border: 1px solid var(--line); background: transparent; color: var(--text);
+  }
+  select#city.on { border-color: var(--accent); border-width: 2px; font-weight: 600; }
+  #exemptRow { margin-top: 10px; }
+  #exemptRow button.opt { width: 100%; font-size: 15px; }
+  .taxNote { font-size: 13px; color: var(--muted); margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -109,6 +118,11 @@
 <div class="card">
   <div class="label">Transaction</div>
   <div class="row" id="types"></div>
+  <div id="taxBlock" style="display:none">
+    <div class="label">Out the door (sales tax)</div>
+    <select id="city"></select>
+    <div id="exemptRow" style="display:none"><button class="opt" id="exempt">Bullion bars, rounds, or investment coins (no sales tax)</button></div>
+  </div>
 </div>
 
 <div class="card">
@@ -135,8 +149,14 @@ const state = {
   type: null,
   spot: {},          // per metal: { text, edited }
   ticket: [],
-  confirmNew: false
+  confirmNew: false,
+  city: null,        // sales tax city for out the door Sell prices; null = Off. Remembered on this phone.
+  exempt: false      // current Sell item is bullion or an investment coin
 };
+function loadPref(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function savePref(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+state.city = loadPref("metal_calc_city");
+if (!C.taxes.some(function (t) { return t.label === state.city; })) state.city = null;
 METAL_KEYS.forEach(function (m) {
   const live = C.live[m];
   state.spot[m] = { text: live ? live.price.toFixed(2) : "", edited: false, refreshFailed: false, touched: false };
@@ -240,8 +260,43 @@ function ruleText(rule, which) {
 function limitWord(type) { return type === "sell" ? "Min" : "Max"; }
 function limitLabel(rule) { return limitWord(rule.type) + " " + TYPE_NAME[rule.type] + " (" + ruleText(rule, "limit") + ")"; }
 function recLabel(rule) { return "Recommended " + TYPE_NAME[rule.type] + " (" + ruleText(rule, "rec") + ")"; }
+// Short titles; the percent and tax details go on a smaller line underneath
+function recTitle(type) { return type === "sell" ? "Recommended Sales Price" : "Recommended " + TYPE_NAME[type]; }
+function limitTitle(type) { return type === "sell" ? "Minimum Sales Price" : "Max " + TYPE_NAME[type]; }
+// Rate text for a group of ticket items; lists each metal when their rates differ
+function groupRuleText(group, which) {
+  const byMetal = {};
+  group.forEach(function (it) {
+    const r = findRule(it.metal, it.type, it.grade);
+    const txt = ruleText(r, which);
+    (byMetal[it.metal] = byMetal[it.metal] || []).indexOf(txt) === -1 && byMetal[it.metal].push(txt);
+  });
+  const all = [];
+  Object.keys(byMetal).forEach(function (m) { byMetal[m].forEach(function (x) { if (all.indexOf(x) === -1) all.push(x); }); });
+  if (all.length === 1) return all[0];
+  const parts = [];
+  METAL_KEYS.forEach(function (m) {
+    if (!byMetal[m]) return;
+    byMetal[m].forEach(function (x) { parts.push(x + ' (' + C.metals[m].name.toLowerCase() + ')'); });
+  });
+  return parts.join(' &middot; ');
+}
 
 // Prices for one item. spotOz must be valid.
+// ----- sales tax -----
+function currentTax() {
+  return C.taxes.find(function (t) { return t.label === state.city; }) || null;
+}
+function taxOn() { return !!currentTax(); }
+// Tax on one item's cent rounded amount; 0 when tax does not apply
+function taxFor(type, exempt, amount) {
+  const t = currentTax();
+  if (!t || type !== "sell" || exempt) return 0;
+  return cents(cents(amount) * t.rate / 100);
+}
+function ratePct(t) { return (Math.round(t.rate * 1000) / 1000) + "%"; }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
 function price(metal, gradeKey, grams, type, spotOz) {
   const g = gradeOf(metal, gradeKey);
   const rule = findRule(metal, type, gradeKey);
@@ -335,6 +390,26 @@ Array.from(document.querySelectorAll("#metalToggle button")).forEach(function (b
 
 makeButtons("types", TYPES.map(function (t) { return { label: TYPE_NAME[t], value: t }; }), "type");
 
+// ----- out the door city dropdown -----
+const exemptBtn = document.getElementById("exempt");
+const cityEl = document.getElementById("city");
+(function () {
+  let opts = '<option value="">Off (no sales tax)</option>';
+  C.taxes.forEach(function (t) {
+    opts += '<option value="' + esc(t.label).replace(/"/g, "&quot;") + '">' + esc(t.label) + ' (' + ratePct(t) + ')</option>';
+  });
+  cityEl.innerHTML = opts;
+})();
+cityEl.addEventListener("change", function () {
+  state.city = cityEl.value || null;
+  savePref("metal_calc_city", cityEl.value);
+  update();
+});
+exemptBtn.addEventListener("click", function () {
+  state.exempt = !state.exempt;
+  update();
+});
+
 spotEl.addEventListener("input", function () {
   state.spot[state.metal].text = spotEl.value;
   state.spot[state.metal].edited = true;
@@ -348,6 +423,7 @@ function resetItem() {
   weightEl.value = "";
   state.grade = null;
   state.type = null;
+  state.exempt = false;
   clearButtons("grades");
   clearButtons("types");
 }
@@ -361,7 +437,7 @@ document.getElementById("clear").addEventListener("click", function () {
 addBtn.addEventListener("click", function () {
   const grams = parseNum(weightEl.value);
   if (!(isFinite(grams) && grams > 0) || !state.grade || !state.type) return;
-  state.ticket.push({ metal: state.metal, grade: state.grade, grams: grams, type: state.type });
+  state.ticket.push({ metal: state.metal, grade: state.grade, grams: grams, type: state.type, exempt: state.type === "sell" && state.exempt });
   state.confirmNew = false;
   resetItem();
   update();
@@ -397,6 +473,13 @@ function update() {
   weightHint.innerHTML = (weightEl.value.trim() !== "" && !weightOk)
     ? '<span class="warn">Enter a weight greater than 0.</span>' : "";
 
+  // Out the door block: only for Sell
+  document.getElementById("taxBlock").style.display = state.type === "sell" ? "" : "none";
+  cityEl.value = state.city || "";
+  cityEl.classList.toggle("on", !!state.city);
+  document.getElementById("exemptRow").style.display = state.type === "sell" && taxOn() ? "" : "none";
+  exemptBtn.classList.toggle("on", state.exempt);
+
   const missing = [];
   if (!sp.ok) missing.push(m.name.toLowerCase() + " spot price");
   if (!weightOk) missing.push("weight");
@@ -408,12 +491,25 @@ function update() {
     addBtn.disabled = true;
   } else {
     const p = price(metal, state.grade, grams, state.type, sp.value);
+    let recRow, limitRow;
+    if (state.type === "sell" && taxOn()) {
+      const tx = currentTax(), ex = state.exempt;
+      const tRec = taxFor("sell", ex, p.rec), tLim = taxFor("sell", ex, p.limit);
+      const sub = function (which, base, t) {
+        return ruleText(p.rule, which) + ' &middot; out the door<br>' +
+          (ex ? 'No sales tax (bullion or coin)' : money(cents(base)) + ' + ' + money(t) + ' tax (' + ratePct(tx) + ' ' + esc(tx.label) + ')');
+      };
+      recRow = '<tr class="big rec"><td>' + recTitle(state.type) + '<br><span class="sub">' + sub("rec", p.rec, tRec) + '</span></td><td class="v">' + money(cents(p.rec) + tRec) + '</td></tr>';
+      limitRow = '<tr class="big"><td>' + limitTitle(state.type) + '<br><span class="sub">' + sub("limit", p.limit, tLim) + '</span></td><td class="v">' + money(cents(p.limit) + tLim) + '</td></tr>';
+    } else {
+      recRow = '<tr class="big rec"><td>' + recTitle(state.type) + '<br><span class="sub">' + ruleText(p.rule, "rec") + ' &middot; ' + money(p.recPerGram) + ' / g</span></td><td class="v">' + money(p.rec) + '</td></tr>';
+      limitRow = '<tr class="big"><td>' + limitTitle(state.type) + '<br><span class="sub">' + ruleText(p.rule, "limit") + ' &middot; ' + money(p.limitPerGram) + ' / g</span></td><td class="v">' + money(p.limit) + '</td></tr>';
+    }
     results.innerHTML =
       '<div class="label">' + m.name.toUpperCase() + ' &middot; ' + TYPE_NAME[state.type].toUpperCase() + ' &middot; ' + p.label + ' (' + (p.purity * 100).toFixed(1) + '% pure) &middot; ' + grams.toFixed(2) + ' g</div>' +
       '<table>' +
+        recRow + limitRow +
         '<tr><td>Scrap value<br><span class="sub">' + money(p.scrapPerGram) + ' / g</span></td><td class="v">' + money(p.scrap) + '</td></tr>' +
-        '<tr class="big rec"><td>' + recLabel(p.rule) + '<br><span class="sub">' + money(p.recPerGram) + ' / g</span></td><td class="v">' + money(p.rec) + '</td></tr>' +
-        '<tr class="big"><td>' + limitLabel(p.rule) + '<br><span class="sub">' + money(p.limitPerGram) + ' / g</span></td><td class="v">' + money(p.limit) + '</td></tr>' +
       '</table>';
     addBtn.disabled = false;
   }
@@ -437,13 +533,18 @@ function renderTicket() {
     let nums;
     if (sp.ok) {
       const p = price(it.metal, it.grade, it.grams, it.type, sp.value);
-      nums = 'Rec ' + money(p.rec) + ' &middot; ' + limitWord(it.type) + ' ' + money(p.limit);
+      if (it.type === "sell" && taxOn()) {
+        nums = 'Rec ' + money(cents(p.rec) + taxFor("sell", it.exempt, p.rec)) + ' &middot; ' + limitWord(it.type) + ' ' + money(cents(p.limit) + taxFor("sell", it.exempt, p.limit)) +
+          (it.exempt ? ' (no tax)' : ' (out the door)') + ' &middot; Scrap ' + money(p.scrap);
+      } else {
+        nums = 'Rec ' + money(p.rec) + ' &middot; ' + limitWord(it.type) + ' ' + money(p.limit) + ' &middot; Scrap ' + money(p.scrap);
+      }
     } else {
       nums = '<span class="warn">Needs a valid ' + C.metals[it.metal].name.toLowerCase() + ' spot price</span>';
     }
     html +=
       '<div class="item"><div class="info">' +
-        '<div class="title">' + (i + 1) + '. ' + C.metals[it.metal].name + ' ' + g.label + ' &middot; ' + it.grams.toFixed(2) + ' g &middot; ' + TYPE_NAME[it.type] + '</div>' +
+        '<div class="title">' + (i + 1) + '. ' + C.metals[it.metal].name + ' ' + g.label + ' &middot; ' + it.grams.toFixed(2) + ' g &middot; ' + TYPE_NAME[it.type] + (it.type === "sell" && it.exempt ? ' &middot; Bullion/coin' : '') + '</div>' +
         '<div class="nums">' + nums + '</div>' +
       '</div><button class="remove" data-i="' + i + '">Remove</button></div>';
   });
@@ -453,7 +554,7 @@ function renderTicket() {
     const group = items.filter(function (it) { return it.type === t; });
     if (!group.length) return;
     const grams = {};
-    let scrap = 0, rec = 0, limit = 0, blocked = null;
+    let scrap = 0, rec = 0, limit = 0, recTax = 0, limitTax = 0, blocked = null;
     group.forEach(function (it) {
       grams[it.metal] = (grams[it.metal] || 0) + it.grams;
       const sp = spotOf(it.metal);
@@ -461,18 +562,31 @@ function renderTicket() {
       const p = price(it.metal, it.grade, it.grams, it.type, sp.value);
       // Add the cent rounded line amounts so totals always match the lines above
       scrap += cents(p.scrap); rec += cents(p.rec); limit += cents(p.limit);
+      recTax += taxFor(it.type, it.exempt, p.rec); limitTax += taxFor(it.type, it.exempt, p.limit);
     });
     const weights = METAL_KEYS.filter(function (m) { return grams[m]; })
       .map(function (m) { return grams[m].toFixed(2) + ' g ' + C.metals[m].name.toLowerCase(); }).join(', ');
     html += '<div class="group"><div class="label">' + TYPE_NAME[t] + ' total &middot; ' + group.length + (group.length === 1 ? ' item' : ' items') + ' &middot; ' + weights + '</div>';
     if (blocked) {
       html += '<div class="warn">Total unavailable: enter a valid ' + blocked + ' spot price.</div></div>';
+    } else if (t === "sell" && taxOn()) {
+      const tx = currentTax();
+      const sub = function (which, base, tax) {
+        return groupRuleText(group, which) + ' &middot; out the door<br>' +
+          (tax ? money(base) + ' + ' + money(tax) + ' tax' : 'No sales tax (bullion or coin)');
+      };
+      html +=
+        '<table>' +
+          '<tr class="big rec"><td>' + recTitle("sell") + '<br><span class="sub">' + sub("rec", rec, recTax) + '</span></td><td class="v">' + money(rec + recTax) + '</td></tr>' +
+          '<tr class="big"><td>' + limitTitle("sell") + '<br><span class="sub">' + sub("limit", limit, limitTax) + '</span></td><td class="v">' + money(limit + limitTax) + '</td></tr>' +
+          '<tr><td>Scrap value</td><td class="v">' + money(scrap) + '</td></tr>' +
+        '</table><div class="taxNote">Tax at ' + ratePct(tx) + ' (' + esc(tx.label) + '). Pawn System total is final.</div></div>';
     } else {
       html +=
         '<table>' +
+          '<tr class="big rec"><td>' + recTitle(t) + '<br><span class="sub">' + groupRuleText(group, "rec") + '</span></td><td class="v">' + money(rec) + '</td></tr>' +
+          '<tr class="big"><td>' + limitTitle(t) + '<br><span class="sub">' + groupRuleText(group, "limit") + '</span></td><td class="v">' + money(limit) + '</td></tr>' +
           '<tr><td>Scrap value</td><td class="v">' + money(scrap) + '</td></tr>' +
-          '<tr class="big rec"><td>Recommended ' + TYPE_NAME[t] + '</td><td class="v">' + money(rec) + '</td></tr>' +
-          '<tr class="big"><td>' + limitWord(t) + ' ' + TYPE_NAME[t] + '</td><td class="v">' + money(limit) + '</td></tr>' +
         '</table></div>';
     }
   });
@@ -529,6 +643,17 @@ const DEFAULT_RULES = [
   { metal: "silver", type: "buy",  grades: [".999"],         limit: 50,  rec: 35,  basis: "pct" },
   { metal: "silver", type: "sell", grades: [".900", ".925"], limit: 2,   rec: 3,   basis: "perGram" },
   { metal: "silver", type: "sell", grades: [".999"],         limit: 5,   rec: 7,   basis: "perOz" }
+];
+
+// Built in sales tax by city: used only if rates.csv has no Tax rows and no saved copy exists.
+// In rates.csv a tax row looks like: Tax,Columbus,OH,8,,,Franklin County
+const DEFAULT_TAXES = [
+  { label: "Columbus",  state: "OH", rate: 8.00 },
+  { label: "Newark",    state: "OH", rate: 7.25 },
+  { label: "Lancaster", state: "OH", rate: 6.75 },
+  { label: "Fairborn",  state: "OH", rate: 6.75 },
+  { label: "Dayton",    state: "OH", rate: 7.50 },
+  { label: "Indiana",   state: "IN", rate: 7.00 }
 ];
 
 // ===== METALS =====
@@ -663,6 +788,36 @@ function parseRulesCSV(text) {
   return rules;
 }
 
+// Tax rows in rates.csv: Tax | City | State | Rate % | (blank) | (blank) | Notes
+function parseTaxCSV(text) {
+  const taxes = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const c = splitCSVLine(line);
+    if (String(c[0] || "").trim().toLowerCase() !== "tax") continue;
+    taxes.push({
+      label: String(c[1] || "").trim(),
+      state: String(c[2] || "").trim().toUpperCase(),
+      rate: parseFloat(String(c[3] || "").replace(/[%\s]/g, ""))
+    });
+  }
+  return taxes;
+}
+
+// Returns an error message, or "" if valid.
+function taxProblem(taxes) {
+  if (!Array.isArray(taxes)) return "tax list missing";
+  const seen = {};
+  for (const t of taxes) {
+    if (!t.label) return "a Tax row has no city";
+    if (!isFinite(t.rate) || t.rate <= 0 || t.rate > 10) return `Tax ${t.label}: rate must be between 0 and 10`;
+    const k = t.label.toLowerCase();
+    if (seen[k]) return `Tax ${t.label}: listed more than once`;
+    seen[k] = true;
+  }
+  return "";
+}
+
 
 const RATES_CACHE_KEY = "metal_calculator_rates_v5";
 
@@ -705,17 +860,19 @@ async function loadRates() {
   if (RATES_URL) {
     try {
       const text = await (await fetchWithTimeout(RATES_URL + (RATES_URL.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now(), 8000)).text();
-      let rules, problem;
+      let rules, taxes, problem;
       try {
         rules = parseRulesCSV(text);
-        problem = rulesProblem(rules);
+        taxes = parseTaxCSV(text);
+        if (!taxes.length) taxes = DEFAULT_TAXES;
+        problem = rulesProblem(rules) || taxProblem(taxes);
       } catch (e) {
         problem = e.message;
       }
       if (!problem) {
         const savedAt = Date.now();
-        writeCache({ rules: rules, savedAt: savedAt });
-        return { rules: rules, source: "central", savedAt: savedAt, note: "" };
+        writeCache({ rules: rules, taxes: taxes, savedAt: savedAt });
+        return { rules: rules, taxes: taxes, source: "central", savedAt: savedAt, note: "" };
       }
       centralError = "Rates file rejected: " + problem;
     } catch (e) {
@@ -724,9 +881,10 @@ async function loadRates() {
   }
   const c = readCache();
   if (c && !rulesProblem(c.rules)) {
-    return { rules: c.rules, source: "saved", savedAt: c.savedAt, note: centralError };
+    const taxes = c.taxes && !taxProblem(c.taxes) ? c.taxes : DEFAULT_TAXES;
+    return { rules: c.rules, taxes: taxes, source: "saved", savedAt: c.savedAt, note: centralError };
   }
-  return { rules: DEFAULT_RULES, source: "builtin", savedAt: null, note: RATES_URL ? centralError : "" };
+  return { rules: DEFAULT_RULES, taxes: DEFAULT_TAXES, source: "builtin", savedAt: null, note: RATES_URL ? centralError : "" };
 }
 
 (async function () {
@@ -736,6 +894,7 @@ async function loadRates() {
     const results = await Promise.all([fetchSpot("gold"), fetchSpot("silver"), loadRates()]);
     const ratesInfo = results[2];
     startUI({
+      taxes: ratesInfo.taxes || DEFAULT_TAXES,
       metals: METALS,
       rules: ratesInfo.rules,
       ratesSource: ratesInfo.source,
