@@ -7,3 +7,9 @@ Silver,Buy,All,40,35,% of scrap,Applies to .900 and .925
 Silver,Buy,.999,50,35,% of scrap,.999 is treated as bullion
 Silver,Sell,.900/.925,2,3,$ per gram over spot,Spot price of pure silver per gram plus this amount
 Silver,Sell,.999,5,7,$ per oz over spot,Spot price per troy ounce plus this amount
+Tax,Columbus,OH,8,,,Franklin County
+Tax,Newark,OH,7.25,,,Licking County
+Tax,Lancaster,OH,6.75,,,Fairfield County
+Tax,Fairborn,OH,6.75,,,Greene County
+Tax,Dayton,OH,7.5,,,Montgomery County
+Tax,Indiana,IN,7,,,Statewide
