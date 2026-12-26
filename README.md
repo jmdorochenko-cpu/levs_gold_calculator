@@ -29,7 +29,7 @@ Rules the calculator checks:
 - Sell with `% of scrap` is the total percent: `115` means 15% over scrap. Recommended can't be below the Min.
 - Sell with a dollar basis adds that amount to the spot price of pure metal. Recommended can't be below the Min.
 - Start: Pawn and Buy can't be above Recommended. Sell can't be below Recommended. Set Recommended halfway between Start and Max (or Min) to keep the dot in the middle of the bar.
-- Every metal, transaction and purity needs a rate: gold 10k to 24k, and silver .900, .925 and .999.
+- Every metal, transaction and purity needs a rate: gold 10k to 24k, and silver .900, .400, .350 (coins), .925 and .999. An `All` row covers any purity without its own row.
 - Never type a comma in any column except Notes: commas separate the columns. Type `1000`, not `1,000`. Commas in Notes are harmless.
 
 If any row breaks a rule, phones ignore the whole file, keep their last good rates, and show a red warning naming the problem row. Every change is saved in the file's History, so a bad edit can be found and undone.

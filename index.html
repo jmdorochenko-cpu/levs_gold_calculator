@@ -108,6 +108,10 @@
     border: 1px solid var(--line); background: transparent; color: var(--text);
   }
   select#city.on { border-color: var(--accent); border-width: 2px; font-weight: 600; }
+  select#coinPurity {
+    width: 100%; font-size: 16px; padding: 12px 10px; border-radius: 10px; font-family: inherit;
+    border: 2px solid var(--accent); background: transparent; color: var(--text); font-weight: 600;
+  }
   #exemptRow { margin-top: 10px; }
   #exemptRow button.opt { width: 100%; font-size: 15px; }
   .taxNote { font-size: 13px; color: var(--muted); margin-top: 8px; }
@@ -171,6 +175,10 @@
 <div class="card">
   <div class="label" id="gradeLabel">Karat</div>
   <div class="row grades" id="grades"></div>
+  <div id="coinRow" style="display:none">
+    <div class="label" style="margin-top:12px">Coin purity</div>
+    <select id="coinPurity"></select>
+  </div>
 </div>
 
 <div class="card">
@@ -518,13 +526,47 @@ function clearButtons(containerId) {
   Array.from(document.getElementById(containerId).children).forEach(function (x) { x.classList.remove("on"); });
 }
 
+function isCoin(key) { const g = key && gradeOf(state.metal, key); return !!(g && g.coin); }
 function renderGrades() {
   const m = C.metals[state.metal];
   const box = document.getElementById("grades");
   box.className = "row grades " + state.metal;
   document.getElementById("gradeLabel").textContent = m.gradeLabel;
-  makeButtons("grades", m.grades.map(function (g) { return { label: g.label, value: g.key }; }), "grade");
+  const coins = m.grades.filter(function (g) { return g.coin; });
+  if (!coins.length) {
+    makeButtons("grades", m.grades.map(function (g) { return { label: g.label, value: g.key }; }), "grade");
+    renderCoinRow();
+    return;
+  }
+  // Silver: one Coin button (purity picked below), then the other purities
+  box.innerHTML = "";
+  const items = [{ label: "Coin (choose purity)", coin: true }].concat(
+    m.grades.filter(function (g) { return !g.coin; }).map(function (g) { return { label: g.button || g.label, value: g.key }; }));
+  items.forEach(function (it) {
+    const b = document.createElement("button");
+    b.className = "opt" + ((it.coin ? isCoin(state.grade) : state.grade === it.value) ? " on" : "");
+    b.textContent = it.label;
+    b.addEventListener("click", function () {
+      if (it.coin) { if (!isCoin(state.grade)) state.grade = coins[0].key; } // defaults to .900
+      else state.grade = it.value;
+      renderGrades();
+      update();
+    });
+    box.appendChild(b);
+  });
+  const sel = document.getElementById("coinPurity");
+  sel.innerHTML = coins.map(function (g) { return '<option value="' + g.key + '">' + esc(g.coin) + '</option>'; }).join("");
+  renderCoinRow();
 }
+function renderCoinRow() {
+  const show = state.metal === "silver" && isCoin(state.grade);
+  document.getElementById("coinRow").style.display = show ? "" : "none";
+  if (show) document.getElementById("coinPurity").value = state.grade;
+}
+document.getElementById("coinPurity").addEventListener("change", function (e) {
+  state.grade = e.target.value;
+  update();
+});
 
 function setMetal(metal) {
   state.metal = metal;
@@ -609,6 +651,7 @@ function resetItem() {
   state.exempt = false;
   clearButtons("grades");
   clearButtons("types");
+  renderCoinRow();
 }
 
 document.getElementById("clear").addEventListener("click", function () {
@@ -829,7 +872,7 @@ const DEFAULT_RULES = [
   { metal: "silver", type: "pawn", grades: ["*"],            limit: 40,  rec: 30,  open: 20,  basis: "pct" },
   { metal: "silver", type: "buy",  grades: ["*"],            limit: 40,  rec: 30,  open: 20,  basis: "pct" },
   { metal: "silver", type: "buy",  grades: [".999"],         limit: 50,  rec: 35,  open: 20,  basis: "pct" },
-  { metal: "silver", type: "sell", grades: [".900", ".925"], limit: 2,   rec: 3,   open: 4,   basis: "perGram" },
+  { metal: "silver", type: "sell", grades: ["*"],            limit: 2,   rec: 3,   open: 4,   basis: "perGram" },
   { metal: "silver", type: "sell", grades: [".999"],         limit: 5,   rec: 7,   open: 9,   basis: "perOz" }
 ];
 
@@ -862,9 +905,11 @@ const METALS = {
     name: "Silver", symbol: "XAG", gradeLabel: "Purity",
     spotMin: 5, spotMax: 1000, // sanity bounds per troy oz (USD)
     grades: [
-      { key: ".900", label: ".900 coin", purity: 0.9 },
-      { key: ".925", label: ".925 sterling", purity: 0.925 },
-      { key: ".999", label: ".999 fine", purity: 0.999 }
+      { key: ".900", label: ".900 coin", purity: 0.9, coin: ".900" },
+      { key: ".400", label: ".400 coin", purity: 0.4, coin: ".400" },
+      { key: ".350", label: ".350 coin", purity: 0.35, coin: ".350" },
+      { key: ".925", label: ".925 sterling", purity: 0.925, button: "Sterling (.925)" },
+      { key: ".999", label: ".999 fine", purity: 0.999, button: "Fine (.999+)" }
     ]
   }
 };
